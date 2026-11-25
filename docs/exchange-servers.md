@@ -3,7 +3,8 @@
 > **Last reviewed:** 2026-10-30 · **Last updated:** 2026-11-14 · **Change:** minor
 
 An Exchange server account (#252) reaches an organisation's own mail server through Exchange Web
-Services, for mail (its calendar and contacts are not kept in step yet). This page says what has been seen
+Services, for mail and the account's own calendar (read-only: read in the same Send/Receive, with
+nothing of it ever sent up; its contacts are not kept in step). This page says what has been seen
 working on servers other than Microsoft's, one at a time, and what has not. Everything here was
 tried with made-up mail on a server running on the same computer; no real mailbox was used.
 
@@ -64,7 +65,7 @@ sends.
 | Archive | Extra, empty | MailCraft also shows an empty Archive, which the server does not list; being looked at |
 | Non-mail folders | Left out | "20 folders that are not mail folders are left out" |
 | A message in full (`mail.get`) | Works | Body, HTML and attachments present |
-| Calendar, contacts | Not there | As this page says (#720) |
+| Calendar, contacts | Not tried | The calendar is read against the stand-in only; it has not met this server yet (#252), and contacts are not kept in step |
 | Crashes | None | 8 log lines |
 
 Two small things were seen and are tracked apart from this page: the folder pane showed Outbox

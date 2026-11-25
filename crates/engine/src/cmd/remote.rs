@@ -85,7 +85,7 @@ use mailcraft_model::remote::{
 };
 use mailcraft_model::zoned;
 use mailcraft_model::{
-    Account, Attendee, Calendar, Contact, Event, FolderKind, Id, Importance, Mailbox, OnlineMeeting, Origin, Proposal, Response, Rights,
+    Account, AccountKind, Attendee, Calendar, Contact, Event, FolderKind, Id, Importance, Mailbox, OnlineMeeting, Origin, Proposal, Response, Rights,
 };
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
 use serde_json::{Value, json};
@@ -3067,10 +3067,13 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     let mut merged = Merged { calendar, new_calendar, ..Default::default() };
     // A calendar whose events can't be listed, only its free and busy times (#70), is shown as
     // that; one whose events can be listed again is at least read.
+    // The calendar of an Exchange server account is only ever read here: its reading goes through
+    // Exchange Web Services, and nothing of it is written to the server.
+    let exchange = mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Exchange);
     if let Some(shown) = mailbox.calendars.iter_mut().find(|shown| shown.id == calendar) {
         let rights = if download.free_busy {
             Rights::FreeBusy
-        } else if shown.rights == Rights::FreeBusy {
+        } else if exchange && shown.rights == Rights::Edit || shown.rights == Rights::FreeBusy {
             Rights::Read
         } else {
             shown.rights

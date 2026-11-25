@@ -42,11 +42,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use mailcraft_model::FolderKind;
+use mailcraft_model::remote::{EventsDownload, MAX_EVENTS, RemoteEvent};
 use mailcraft_model::sync::{
-    EwsFetchRequest, EwsFolderDeltas, EwsMailRequest, EwsMailResult, EwsMessagePage, EwsScope, FolderChange, GraphFetchResult, GraphFetched,
-    GraphFolder, GraphMessage, GraphProgress, MAX_THREAD_ASKS, ThreadOf,
+    EwsCalendarAsk, EwsFetchRequest, EwsFolderDeltas, EwsMailRequest, EwsMailResult, EwsMessagePage, EwsScope, FolderChange, GraphFetchResult,
+    GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_THREAD_ASKS, ThreadOf,
 };
 
+use crate::calendar::{CalendarView, FindSeries, GetCalendarMasters, ItemKind, MAX_MASTER_PAGE, MAX_MASTERS_ASKED, MAX_UIDS_ASKED};
 use crate::client::Client;
 use crate::error::{Error, ResponseCode};
 use crate::folder::{DistinguishedFolder, FolderInfo, GetFolder};
@@ -496,6 +498,16 @@ pub async fn sync_mail<E: HttpExchange>(
         // (Once a run, and no id: the engine names the folders by what the owner calls them.)
         log::warn!("ews mail: {} folders hold a change that can't be taken in; they are left where they were", out.blocked.len());
     }
+    // The account's own calendar, read of the stretch the engine asked for (after the mail, and
+    // never in an Inbox pass or a run that was stopped, busy or refused: nothing of a calendar
+    // half-read is better taken in than kept as it was). Emitted whole, in its own piece.
+    let events = match (&request.calendar, request.inbox_pass) {
+        (Some(ask), false) if !out.stopped && out.busy_for.is_none() && !out.auth_refused => run.calendar(request, ask, &mut out).await,
+        _ => None,
+    };
+    if let Some(download) = events {
+        emit(EwsMailResult { partial: true, events: vec![download], ..base(request) });
+    }
     log::debug!("ews mail: the run is over (clean: {}, stopped: {}, busy: {})", out.clean(), out.stopped, out.busy_for.is_some());
     emit(EwsMailResult {
         errors: out.errors.clone(),
@@ -544,6 +556,138 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         log::info!("ews mail: the conversations of {} of {} messages asked for", out.len(), ids.len());
         out
+    }
+
+    /// The account's own calendar, read of a stretch ([`EwsCalendarAsk`]): the view of the stretch
+    /// first ([`CalendarView`]), then the series — the engine's own list, and the ones the view's
+    /// items name by their `UID`, looked up ([`FindSeries`]) and read whole
+    /// ([`GetCalendarMasters`]). What a run stops for stops it here as anywhere ([`Outcome`]); a
+    /// calendar the server wouldn't read now is read again later. A read that couldn't be had
+    /// whole still hands what was, saying so in `complete`: the engine removes nothing for not
+    /// being in a download that doesn't say it is whole.
+    async fn calendar(&mut self, request: &EwsMailRequest, ask: &EwsCalendarAsk, outcome: &mut Outcome) -> Option<EventsDownload> {
+        let view_op = CalendarView { from: ask.from, to: ask.to };
+        let viewed = match self.ask(&view_op.element(), &|reply| view_op.answer(reply)).await {
+            Ok(viewed) => viewed,
+            Err(Asked::Stop(Stop::Busy(seconds))) => {
+                outcome.busy_for = Some(seconds.max(1));
+                return None;
+            }
+            Err(Asked::Stop(why)) => {
+                outcome.stop(why);
+                return None;
+            }
+            Err(_) => {
+                log::info!("ews calendar: the stretch couldn't be read now; a later run goes on");
+                return None;
+            }
+        };
+        let mut complete = viewed.complete;
+        // The series the view's items belong to, by their `UID`s; past [`MAX_UIDS_ASKED`] the rest
+        // are looked up another time.
+        let mut uids: Vec<String> = Vec::new();
+        for item in &viewed.items {
+            if item.kind != ItemKind::Single && !item.uid.is_empty() && !uids.iter().any(|have| have == &item.uid) {
+                uids.push(item.uid.clone());
+            }
+        }
+        let mut named: Vec<(String, String)> = Vec::new();
+        if uids.len() > MAX_UIDS_ASKED {
+            complete = false;
+        }
+        if !uids.is_empty() {
+            let op = FindSeries::new(&uids);
+            match self.ask(&op.element(), &|reply| op.answer(reply)).await {
+                Ok(found) => named = found,
+                Err(Asked::Stop(Stop::Busy(seconds))) => {
+                    outcome.busy_for = Some(seconds.max(1));
+                    return None;
+                }
+                Err(Asked::Stop(why)) => {
+                    outcome.stop(why);
+                    return None;
+                }
+                Err(_) => complete = false,
+            }
+        }
+        // The series to read whole: the engine's own list and those found by their `UID`, each
+        // once; past [`MAX_MASTERS_ASKED`] the rest go unread this run.
+        let mut ids: Vec<String> = ask.series.clone();
+        for (_, id) in &named {
+            if !ids.iter().any(|have| have == id) {
+                ids.push(id.clone());
+            }
+        }
+        if ids.len() > MAX_MASTERS_ASKED {
+            complete = false;
+        }
+        let mut masters = Vec::new();
+        let mut gone = Vec::new();
+        for page_ids in ids.get(..MAX_MASTERS_ASKED).unwrap_or(&ids).chunks(MAX_MASTER_PAGE) {
+            let op = GetCalendarMasters::new(page_ids);
+            match self.ask(&op.element(), &|reply| op.answer(reply)).await {
+                Ok(page) => {
+                    if page.passed_over > 0 {
+                        log::info!("ews calendar: {} series' answers couldn't be read; read again later", page.passed_over);
+                        complete = false;
+                    }
+                    masters.extend(page.masters);
+                    gone.extend(page.gone);
+                }
+                Err(Asked::Stop(Stop::Busy(seconds))) => {
+                    outcome.busy_for = Some(seconds.max(1));
+                    return None;
+                }
+                Err(Asked::Stop(why)) => {
+                    outcome.stop(why);
+                    return None;
+                }
+                Err(_) => {
+                    log::info!("ews calendar: the series couldn't be read whole now; a later run goes on");
+                    complete = false;
+                    break;
+                }
+            }
+        }
+        // What the view's items say of their series: the `UID` each master was found by.
+        let mut by_uid = named;
+        for master in &masters {
+            if !master.uid.is_empty() && !by_uid.iter().any(|(have, _)| have == &master.uid) {
+                by_uid.push((master.uid.clone(), master.id.clone()));
+            }
+        }
+        // The series' own events first (an occurrence of one says whose it is by the master's
+        // id, which the master's event carries), then the stretch's items.
+        let whole = masters.len().saturating_add(viewed.items.len());
+        let mut events: Vec<RemoteEvent> = Vec::with_capacity(whole);
+        if whole > MAX_EVENTS {
+            complete = false;
+        }
+        for master in &masters {
+            if events.len() >= MAX_EVENTS {
+                break;
+            }
+            events.push(master.event());
+        }
+        for item in &viewed.items {
+            if events.len() >= MAX_EVENTS {
+                break;
+            }
+            let series = by_uid.iter().find(|(uid, _)| uid == &item.uid).map(|(_, id)| id.as_str());
+            events.push(item.event(series));
+        }
+        log::info!("ews calendar: {} events read of the stretch ({} series, {} the server no longer has)", events.len(), masters.len(), gone.len());
+        Some(EventsDownload {
+            account: request.account,
+            email: request.email.clone(),
+            from: ask.from,
+            to: ask.to,
+            complete,
+            events,
+            gone,
+            has_categories: true,
+            ..EventsDownload::default()
+        })
     }
 }
 

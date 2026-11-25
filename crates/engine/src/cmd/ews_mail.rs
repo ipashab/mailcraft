@@ -32,9 +32,9 @@
 //! changed here since the server last said. No server id and no sync state is logged.
 
 use mailcraft_model::sync::{
-    ChangeOutcome, EwsFetchRequest, EwsFolderState, EwsMailRequest, EwsMailResult, EwsResolveRequest, EwsScope, FolderChange, FolderChangeDone,
-    GraphFetchResult, MAX_DRAFTS, MAX_EWS_STATE_BYTES, MAX_EWS_STATES, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_RESOLVE_TEXT, MAX_RESOLVE_TEXTS,
-    MessageOutcome, SendOutcome, SyncPhase, one_line,
+    ChangeOutcome, EwsCalendarAsk, EwsFetchRequest, EwsFolderState, EwsMailRequest, EwsMailResult, EwsResolveRequest, EwsScope, FolderChange,
+    FolderChangeDone, GraphFetchResult, MAX_DRAFTS, MAX_EWS_CALENDAR_SERIES, MAX_EWS_STATE_BYTES, MAX_EWS_STATES, MAX_FOLDER_CHANGES,
+    MAX_MESSAGE_CHANGES, MAX_RESOLVE_TEXT, MAX_RESOLVE_TEXTS, MessageOutcome, SendOutcome, SyncPhase, one_line,
 };
 use mailcraft_model::{Account, AccountKind, EwsServer, FolderKind, Id, Mailbox};
 use serde_json::{Value, json};
@@ -59,7 +59,7 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("sync.ewsRequest", "Send/Receive with Exchange Web Services", "Send / Receive", request)
             .pure()
-            .params(r#"{"account"?: number, "light"?: bool (the Inbox and the folder on screen only), "inboxPass"?: bool (the Inbox alone), "background"?: bool} — for an Exchange server account: answers what a host should read there."#)
+            .params(r#"{"account"?: number, "light"?: bool (the Inbox and the folder on screen only), "inboxPass"?: bool (the Inbox alone), "background"?: bool} — for an Exchange server account: answers what a host should read there. A run of every folder reads the account's own calendar with it, read-only: nothing of the calendar goes up."#)
             .when(available),
         CommandSpec::new("sync.applyEws", "Apply Send/Receive with Exchange Web Services", "Send / Receive", apply)
             .pure()
@@ -166,6 +166,18 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     // The conversation ids of mail listed before they were asked for, in a run of every folder (#795).
     if !light {
         request.threads = super::thread_ids::to_ask(mb, account);
+        // The account's calendar, read in the same run (#252): the days on screen and a week
+        // either side — the stretch a Microsoft account's refresh asks of its server — with
+        // every series the mailbox expects an occurrence of in the stretch (so that the view of
+        // a day one skips is read as skipped, and a series the server brought nothing of is
+        // asked about by name), at most as many as the ask holds. Read-only: nothing of the
+        // calendar goes up, whatever the run.
+        let (from, to) = s.calendar_window();
+        request.calendar = Some(EwsCalendarAsk {
+            from,
+            to,
+            series: super::remote::expected_series(s, account, "", from, to).into_iter().take(MAX_EWS_CALENDAR_SERIES).collect(),
+        });
     }
     Ok(request)
 }
@@ -450,6 +462,28 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     if taken != Taken::default() || down.took_anything() || !result.pages.is_empty() || threaded {
         s.mailbox_changed();
     }
+    // The calendar read of the run ([`EwsMailRequest::calendar`]), beside the mail. A download
+    // that couldn't be merged is said as a problem of the run; the mail it came with is still
+    // applied, and the next run reads the calendar again. What was merged says so in the log.
+    for download in &result.events {
+        match super::remote::take_in_events(s, download) {
+            Ok(merged) => {
+                log::info!(
+                    "ews mail: the calendar of {name}: {} events came down ({} new, {} changed, {} gone here); of what was sent, {} are there as sent, {} were put back",
+                    download.events.len(),
+                    merged.added,
+                    merged.updated,
+                    merged.removed,
+                    merged.verified,
+                    merged.put_back
+                );
+            }
+            Err(e) => {
+                let error: String = e.to_string();
+                errors.push(mailcraft_i18n::fmt(s.interface_language.t("The calendar couldn't be taken in: {error}"), &[("error", &error)]));
+            }
+        }
+    }
     // The view stays on a folder that is there.
     if s.mailbox.folder(s.view.folder).is_none() {
         s.view.folder = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap_or(0);
@@ -553,6 +587,10 @@ pub fn apply_ews_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
 #[cfg(test)]
 #[path = "ews_mail_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ews_calendar_tests.rs"]
+mod calendar_tests;
 
 #[cfg(test)]
 #[path = "ews_up_tests.rs"]

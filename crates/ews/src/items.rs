@@ -208,7 +208,7 @@ fn flag(node: &Node, name: &str) -> bool {
 
 /// A `Mailbox` element as an address. An address in the server's own directory (routing type
 /// `EX`) is not an address anybody can write to: only the name is kept.
-fn mailbox(node: &Node) -> Option<Address> {
+pub(crate) fn mailbox(node: &Node) -> Option<Address> {
     let name = line(node.child_in(TYPES, "Name").map_or("", |n| n.text.as_str()), MAX_NAME);
     let routing = node.child_in(TYPES, "RoutingType").map_or("SMTP", |n| n.text.trim());
     let email = if routing.eq_ignore_ascii_case("SMTP") {

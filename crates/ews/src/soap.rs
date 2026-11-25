@@ -220,7 +220,12 @@ impl Element {
 /// The whole request: a SOAP envelope whose header names `version` and whose body holds
 /// `operation` (an element of the messages' namespace, `m:GetFolder`).
 pub fn envelope(version: Version, operation: &Element) -> String {
-    let header = Element::new("t:RequestServerVersion").attr("Version", version.as_str());
+    // Every date and time a calendar item names comes as an instant in UTC, so that reading one
+    // arranges nothing by the clock of this computer: the times of a message are UTC in the
+    // schema whatever this says, and a calendar's Start and End follow it.
+    let header = Element::new("t:RequestServerVersion")
+        .attr("Version", version.as_str())
+        .child(Element::new("t:TimeZoneContext").child(Element::new("t:TimeZoneDefinition").attr("Id", "UTC")));
     format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\">\
          <s:Header>{}</s:Header><s:Body>{}</s:Body></s:Envelope>",

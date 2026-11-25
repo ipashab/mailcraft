@@ -45,6 +45,7 @@
 //! message in debug output: counts only. The password that opens the server is handed to the host
 //! beside the request and is in neither.
 
+use mailcraft_time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -52,6 +53,7 @@ use super::{
     MessageChangeDone, PlaceDone, PlaceUp, ReadState, SendDone, SendUp, ThreadOf, Timings, is_false,
 };
 use crate::Id;
+use crate::remote::{EventsDownload, MAX_EVENTS};
 
 /// Longest server id of a folder or an item, in bytes ([`crate::AccountKind::Exchange`]'s ids hold
 /// an id and a change key in one opaque string).
@@ -177,7 +179,31 @@ pub struct EwsMailRequest {
     /// asked for those ids after the rest of the run, at most [`MAX_THREAD_ASKS`] (#795).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub threads: Vec<String>,
+    /// The account's calendar, read in the same run (`FindItem` with a calendar view): the stretch
+    /// to ask for, and the series ([RemoteEvent::series](crate::remote::RemoteEvent::series): the
+    /// server's ids of its recurring masters) the mailbox expects an occurrence of in the stretch,
+    /// so that one the view no longer has can be asked about by name. The calendar is read-only
+    /// through Exchange Web Services; nothing of it goes up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub calendar: Option<EwsCalendarAsk>,
 }
+
+/// The stretch of the account's calendar a run reads ([`EwsMailRequest::calendar`]).
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EwsCalendarAsk {
+    /// The stretch (Unix seconds, UTC): from `from` up to, not including, `to`.
+    pub from: Timestamp,
+    pub to: Timestamp,
+    /// The recurring series the mailbox expects an occurrence of in the stretch, by the server's
+    /// id of each master, at most [`MAX_EWS_CALENDAR_SERIES`] of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub series: Vec<String>,
+}
+
+/// The most series a run asks about by name, as a Graph calendar's ask does
+/// ([`crate::remote::CalendarAsk`]).
+pub const MAX_EWS_CALENDAR_SERIES: usize = 200;
 
 /// Messages of an Exchange server account to fetch whole (their MIME content), by server id, in
 /// this order: the counterpart of [`GraphFetchRequest`](super::GraphFetchRequest).
@@ -287,6 +313,12 @@ pub struct EwsMailResult {
     /// ([`EwsMailRequest::threads`], #795).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub threads: Vec<ThreadOf>,
+
+    /// The account's calendar read in the run ([`EwsMailRequest::calendar`]): what a calendar view
+    /// of the stretch brought, one download for the account's main calendar. Applied by itself,
+    /// beside the mail; a piece that holds one removes no mail for how it ended.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<EventsDownload>,
 
     /// The address of the account the run was for: an answer is not taken in by another account
     /// that happens to have the id.
@@ -405,7 +437,7 @@ impl EwsMailResult {
     /// [`signed_in_with`](Self::signed_in_with), which the server's offer sets before it has
     /// taken anything.
     pub fn server_answered(&self) -> bool {
-        self.folders.is_some() || !self.pages.is_empty()
+        self.folders.is_some() || !self.pages.is_empty() || !self.events.is_empty()
     }
 
     /// Whether this piece of an answer is within what is taken in, or why not. An answer comes
@@ -433,6 +465,12 @@ impl EwsMailResult {
             return Err(ODD_ID);
         }
         if self.threads.len() > MAX_THREAD_ASKS {
+            return Err(TOO_MANY);
+        }
+        if self.events.len() > 1 {
+            return Err(TOO_MANY);
+        }
+        if self.events.iter().any(|e| e.events.len() > MAX_EVENTS) {
             return Err(TOO_MANY);
         }
         if !self.threads.iter().all(|t| id_ok(&t.id) && t.thread.len() <= super::MAX_THREAD_ID) {
@@ -523,6 +561,7 @@ impl EwsMailResult {
         self.pages.extend(piece.pages);
         self.blocked.extend(piece.blocked);
         self.threads.extend(piece.threads);
+        self.events.extend(piece.events);
         self.errors.extend(piece.errors);
         self.busy_for = piece.busy_for.or(self.busy_for);
         (self.partial, self.whole, self.stopped) = (piece.partial, piece.whole, piece.stopped);
@@ -533,6 +572,13 @@ impl EwsMailResult {
         if !piece.untrusted.is_empty() {
             self.untrusted = piece.untrusted;
         }
+    }
+}
+
+/// Counts and flags: no series name and no stretch lengths.
+impl std::fmt::Debug for EwsCalendarAsk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EwsCalendarAsk").field("series", &self.series.len()).finish()
     }
 }
 
@@ -574,6 +620,7 @@ impl std::fmt::Debug for EwsMailRequest {
             .field("inbox_pass", &self.inbox_pass)
             .field("full", &self.full)
             .field("background", &self.background)
+            .field("calendar", &self.calendar)
             .finish()
     }
 }
@@ -605,6 +652,7 @@ impl std::fmt::Debug for EwsMailResult {
             .field("pages", &self.pages.len())
             .field("blocked", &self.blocked.len())
             .field("messages", &messages)
+            .field("events", &self.events.len())
             .field("errors", &self.errors.len())
             .field("busy_for", &self.busy_for)
             .field("partial", &self.partial)

@@ -167,6 +167,10 @@ pub struct State {
     pub writes: Vec<String>,
     /// The items of the mailbox, in the order they came.
     pub items: Vec<crate::standin_mail::Item>,
+    /// The calendar items of the mailbox's own calendar ([`crate::standin_calendar`]): the
+    /// appointments, the occurrences the views are to answer with, and the series (their
+    /// masters), as the test spells them out.
+    pub calendar: Vec<crate::standin_calendar::Item>,
     /// The revision of the mailbox: every change to a folder or an item is one more.
     pub rev: u64,
     /// What changed in the folders, and in the items, by revision.
@@ -286,6 +290,7 @@ impl Default for State {
             requests: Vec::new(),
             writes: Vec::new(),
             items: Vec::new(),
+            calendar: Vec::new(),
             rev: 0,
             folder_log: Vec::new(),
             item_log: Vec::new(),
@@ -452,7 +457,23 @@ impl State {
         Check::no_text(header)?;
         let version = header.child("RequestServerVersion").ok_or_else(|| invalid("a RequestServerVersion is needed"))?;
         Check::is(version, TYPES, "RequestServerVersion", &["Version"])?;
-        Check::empty(version)?;
+        Check::no_text(version)?;
+        // The header may name the zone every date comes back in: UTC, the only clock this
+        // stand-in tells a calendar's times by (a client that asks for another is refused, as
+        // one whose answers couldn't be read).
+        if !version.children.iter().all(|child| child.is(TYPES, "TimeZoneContext")) {
+            return Err(invalid("RequestServerVersion holds a TimeZoneContext at most"));
+        }
+        for zone in version.children.iter().filter(|child| child.is(TYPES, "TimeZoneContext")) {
+            let definition = zone
+                .children
+                .iter()
+                .find(|child| child.is(TYPES, "TimeZoneDefinition"))
+                .ok_or_else(|| invalid("a TimeZoneContext names a TimeZoneDefinition"))?;
+            if definition.attribute("Id") != Some("UTC") {
+                return Err(invalid("this stand-in reads a calendar in UTC alone"));
+            }
+        }
         let asked_version = Check::attribute(version, "Version")?;
         self.versions.push(asked_version.to_owned());
         // (Exchange 2010 knows the versions up to its own, the first five names.)
@@ -510,6 +531,8 @@ impl State {
             "GetFolder" => self.get_folder(operation),
             "SyncFolderHierarchy" => self.sync_hierarchy(operation),
             "SyncFolderItems" => self.sync_items(operation),
+            "FindItem" if crate::standin_calendar::is_calendar_find(operation) => self.find_calendar(operation),
+            "GetItem" if crate::standin_calendar::is_calendar_get(operation) => self.get_calendar_item(operation),
             "GetItem" => self.get_item(operation),
             "ResolveNames" => self.resolve_names(operation),
             name if crate::standin_write::HANDLED.contains(&name) => {

@@ -17385,7 +17385,7 @@ msgid "The calendar couldn't be brought up to date: the job stopped unexpectedly
 msgstr "Kalendář se nepodařilo aktualizovat: úloha se neočekávaně zastavila"
 
 #. what a command says
-#: crates/engine/src/sync_driver/calendar_plan.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
 msgid "The calendar couldn't be taken in: {error}"
 msgstr "Kalendář nešlo převzít: {error}"
