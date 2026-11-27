@@ -539,9 +539,8 @@ msgstr "Una data"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "A desktop alert for the mail this rule acts on as it arrives, while MailCraft isn't the window in front, even when the one for new mail is off in File › Options"
-msgstr "Un avviso desktop per la posta su cui questa regola agisce all'arrivo, quando MailCraft non è la finestra in primo piano, anche quando quello per la nuova posta è disattivato in File › Opzioni"
+msgid "A desktop alert for the mail this rule acts on as it arrives, even when the one for new mail is off in File › Options"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
@@ -11662,6 +11661,11 @@ msgstr "Da qui si invia solo una disiscrizione per posta: un clic e una pagina w
 msgid "Only confirm if you know these servers."
 msgstr "Conferma solo se conosci questi server."
 
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Only for the Inboxes of your own accounts."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -11793,12 +11797,6 @@ msgstr "Usato solo per compilare per te la pagina di Microsoft."
 #, fuzzy
 msgid "Only when I ask"
 msgstr "Solo su mia richiesta"
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-#, fuzzy
-msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
-msgstr "Solo quando MailCraft non è la finestra in primo piano, e solo per le cartelle Posta in arrivo dei propri account."
 
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs
@@ -27401,6 +27399,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Righe"
+
+#, fuzzy
+#~ msgid "A desktop alert for the mail this rule acts on as it arrives, while MailCraft isn't the window in front, even when the one for new mail is off in File › Options"
+#~ msgstr "Un avviso desktop per la posta su cui questa regola agisce all'arrivo, quando MailCraft non è la finestra in primo piano, anche quando quello per la nuova posta è disattivato in File › Opzioni"
+
+#, fuzzy
+#~ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
+#~ msgstr "Solo quando MailCraft non è la finestra in primo piano, e solo per le cartelle Posta in arrivo dei propri account."
 
 #, fuzzy
 #~ msgid "Kept on this phone only: it is not sent to your account."

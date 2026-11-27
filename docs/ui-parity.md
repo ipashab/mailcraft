@@ -110,7 +110,9 @@ reminders and for new mail go through the system's own notifications while MailC
 the desktop's notification service on Linux and the BSDs, toasts on Windows (for the copy the
 `.msi` installed, whose Start menu shortcut names it), the notification centre for the macOS app.
 A click brings the window in front and opens the message or the reminders window (on macOS it
-brings MailCraft in front only). File › Options has a switch for each and says why alerts can't
+brings MailCraft in front only). New mail is told of whether the window is in front or not; in
+Outlook alerts wait until it isn't, and MailCraft's owner chose they shouldn't. File › Options has
+a switch for each and says why alerts can't
 be shown when they can't; a rule's own desktop alert comes with the switch for new mail off, as
 people use Outlook's to be told of some mail alone, and for a Gmail account set to alert for Primary alone, in any category (#566).
 

@@ -450,7 +450,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
-msgid "A desktop alert for the mail this rule acts on as it arrives, while MailCraft isn't the window in front, even when the one for new mail is off in File › Options"
+msgid "A desktop alert for the mail this rule acts on as it arrives, even when the one for new mail is off in File › Options"
 msgstr ""
 
 #. android
@@ -9681,6 +9681,11 @@ msgstr ""
 msgid "Only confirm if you know these servers."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Only for the Inboxes of your own accounts."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
@@ -9789,11 +9794,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Only when I ask"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
 msgstr ""
 
 #. android, interface, ribbon

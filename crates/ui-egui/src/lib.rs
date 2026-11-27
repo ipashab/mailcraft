@@ -650,8 +650,8 @@ pub struct Services {
     /// update it installed ([`updates::UpdateStart`]): one that wasn't installed after all, or a
     /// newly installed version that didn't start twice running, with the one it replaced kept.
     pub update_start: updates::UpdateStart,
-    /// Desktop: the system's notifications, for a reminder falling due and for new mail while the
-    /// window isn't in front ([`alerts`]): the host shows what it is handed, says why it can't
+    /// Desktop: the system's notifications, for a reminder falling due and for new mail
+    /// ([`alerts`]): the host shows what it is handed, says why it can't
     /// when it can't, and hands back which were clicked. Only the window asks for one, never a
     /// command. Absent in the browser and the tests: nothing is shown.
     pub alert: Option<Box<dyn alerts::AlertHost>>,
@@ -1025,8 +1025,8 @@ pub struct UiState {
     /// The owner has been told, once, that the window is drawn without the graphics card
     /// ([`software`]).
     pub software_told: bool,
-    /// Show a desktop alert when new mail arrives in an Inbox of the owner's own accounts while
-    /// the window isn't in front ([`alerts`]): on unless the owner turns it off.
+    /// Show a desktop alert when new mail arrives in an Inbox of the owner's own accounts
+    /// ([`alerts`]): on unless the owner turns it off.
     pub alert_new_mail: bool,
     /// Show a desktop alert for each reminder as it falls due: on unless the owner turns it off.
     pub alert_reminders: bool,
@@ -1418,7 +1418,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.desktopAlerts",
         "Desktop Alerts",
         "File › Options",
-        r#"{"newMail"?: bool, "reminders"?: bool} — whether the system shows a desktop alert when new mail arrives in an Inbox of your own accounts while the window isn't in front, and for each reminder as it falls due (both on unless turned off). Nothing else is changed, and no alert is shown by this. Answers the two switches"#,
+        r#"{"newMail"?: bool, "reminders"?: bool} — whether the system shows a desktop alert when new mail arrives in an Inbox of your own accounts, and for each reminder as it falls due (both on unless turned off). Nothing else is changed, and no alert is shown by this. Answers the two switches"#,
     ),
     ("ui.open", "Open Mailbox", "File › Open & Export", "{}"),
     ("ui.import", "Import", "File › Open & Export", "{}"),

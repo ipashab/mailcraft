@@ -5,7 +5,7 @@
 //!
 //! - A reminder's alert comes as it falls due, whether the window is in front or not, beside the
 //!   reminders window ([`crate::reminders`]); a reminder put off comes again when it is due again.
-//! - New mail is told of only while the window is not in front, once a Send/Receive is over: what
+//! - New mail is told of once a Send/Receive is over, whether the window is in front or not: what
 //!   arrived is the engine's answer ([`mailcraft_engine::arrivals`]: never an account's first
 //!   download, mail a rule moved away, Junk E-mail or other folders, a shared mailbox, mail
 //!   already read). A rule that shows a desktop alert has one for the mail it acted on, in
@@ -175,12 +175,11 @@ pub struct Planned {
     pub opens: Opens,
 }
 
-/// The alerts for new mail that arrived in a run: none while the window is in front, and with
-/// the switch off only those a rule asked for (#566); one each for up to [`AT_ONCE`] messages,
-/// else one that counts them.
-pub fn plan_mail(found: &[Arrival], on: bool, focused: bool) -> Vec<Planned> {
+/// The alerts for new mail that arrived in a run: with the switch off only those a rule asked
+/// for (#566); one each for up to [`AT_ONCE`] messages, else one that counts them.
+pub fn plan_mail(found: &[Arrival], on: bool) -> Vec<Planned> {
     let found: Vec<&Arrival> = found.iter().filter(|a| on || a.rule).collect();
-    if focused || found.is_empty() {
+    if found.is_empty() {
         return Vec::new();
     }
     if found.len() > AT_ONCE {
@@ -350,25 +349,22 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         found.extend(arrivals::alerted(&app.session.mailbox, &fresh));
     }
     if !found.is_empty() {
-        let focused = ctx.input(|i| i.focused);
         let on = app.ui.alert_new_mail;
-        if !focused {
-            let waiting = |a: &&Arrival| (on || a.rule) && app.session.mailbox.message(a.message).is_some_and(|m| m.rules_waiting.is_some());
-            let still: Vec<Id> = found.iter().filter(waiting).map(|a| a.message).collect();
-            if !still.is_empty() {
-                let told = app.alerts.told.get_or_insert_with(|| (opening, VecDeque::new()));
-                if told.0 != opening {
-                    *told = (opening, VecDeque::new());
+        let waiting = |a: &&Arrival| (on || a.rule) && app.session.mailbox.message(a.message).is_some_and(|m| m.rules_waiting.is_some());
+        let still: Vec<Id> = found.iter().filter(waiting).map(|a| a.message).collect();
+        if !still.is_empty() {
+            let told = app.alerts.told.get_or_insert_with(|| (opening, VecDeque::new()));
+            if told.0 != opening {
+                *told = (opening, VecDeque::new());
+            }
+            for id in still {
+                if told.1.len() >= arrivals::MOST {
+                    told.1.pop_front();
                 }
-                for id in still {
-                    if told.1.len() >= arrivals::MOST {
-                        told.1.pop_front();
-                    }
-                    told.1.push_back(id);
-                }
+                told.1.push_back(id);
             }
         }
-        let planned = plan_mail(&found, on, focused);
+        let planned = plan_mail(&found, on);
         show(app, planned);
     }
     let rev = app.session.rev();
@@ -439,7 +435,7 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::To
     let mut mail = app.ui.alert_new_mail;
     if ui
         .checkbox(&mut mail, tl!("Show a desktop alert when new mail arrives"))
-        .on_hover_text(tl!("Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."))
+        .on_hover_text(tl!("Only for the Inboxes of your own accounts."))
         .changed()
     {
         let _ = app.run("ui.desktopAlerts", json!({"newMail": mail}));

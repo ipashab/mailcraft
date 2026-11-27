@@ -1,0 +1,1 @@
+| 2026-11-27 | Desktop alerts (R7.1): new mail is told of while the MailCraft window is in front too, where Outlook's alert waits until it isn't; up to three at a time and then one that counts them, the rest of what counts as new unchanged |

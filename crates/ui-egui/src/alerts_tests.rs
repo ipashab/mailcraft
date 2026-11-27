@@ -77,39 +77,37 @@ fn text_is_cut_on_character_boundaries_with_an_ellipsis() {
 // ---- what is shown ----
 
 #[test]
-fn new_mail_is_told_of_only_while_the_window_is_not_in_front_and_the_switch_is_on() {
+fn new_mail_is_told_of_when_the_switch_is_on() {
     let found = [arrival(10, "Rowan Pike", "Lunch?")];
-    assert!(plan_mail(&found, true, true).is_empty(), "the window is in front");
-    assert!(plan_mail(&found, false, false).is_empty(), "the switch is off");
-    assert!(plan_mail(&[], true, false).is_empty());
-    let shown = plan_mail(&found, true, false);
+    assert!(plan_mail(&found, false).is_empty(), "the switch is off");
+    assert!(plan_mail(&[], true).is_empty());
+    let shown = plan_mail(&found, true);
     assert_eq!(shown.len(), 1);
     assert_eq!((shown[0].title.as_str(), shown[0].body.as_str()), ("Rowan Pike", "Lunch?"));
     assert_eq!(shown[0].opens, Opens::Message { message: 10, folder: 2 });
     // No name and no subject still say something.
-    let bare = plan_mail(&[arrival(11, "\u{200b}", "")], true, false);
+    let bare = plan_mail(&[arrival(11, "\u{200b}", "")], true);
     assert_eq!((bare[0].title.as_str(), bare[0].body.as_str()), ("New message", "(no subject)"));
 }
 
 #[test]
-fn a_rules_alert_is_told_of_with_the_switch_off_but_not_while_the_window_is_in_front() {
+fn a_rules_alert_is_told_of_with_the_switch_off() {
     // Outlook's way: alerts off for new mail, and a rule that shows one for some mail alone.
     let mut boss = arrival(12, "Boss", "Budget");
     boss.rule = true;
     let found = [arrival(10, "Rowan Pike", "Lunch?"), boss];
-    let shown = plan_mail(&found, false, false);
+    let shown = plan_mail(&found, false);
     assert_eq!(shown.len(), 1);
     assert_eq!((shown[0].title.as_str(), shown[0].body.as_str()), ("Boss", "Budget"));
-    assert_eq!(plan_mail(&found, true, false).len(), 2, "with the switch on, both");
-    assert!(plan_mail(&found, false, true).is_empty(), "the window is in front");
+    assert_eq!(plan_mail(&found, true).len(), 2, "with the switch on, both");
 }
 
 #[test]
 fn up_to_three_get_an_alert_each_and_more_are_counted_in_one() {
     let three: Vec<Arrival> = (1..=3).map(|n| arrival(n, "A", &format!("Subject {n}"))).collect();
-    assert_eq!(plan_mail(&three, true, false).len(), 3);
+    assert_eq!(plan_mail(&three, true).len(), 3);
     let four: Vec<Arrival> = (1..=4).map(|n| arrival(n, "A", "S")).collect();
-    let one = plan_mail(&four, true, false);
+    let one = plan_mail(&four, true);
     assert_eq!(one.len(), 1);
     assert_eq!((one[0].title.as_str(), one[0].body.as_str()), ("New mail", "4 new messages"));
     assert_eq!(one[0].opens, Opens::Folder { folder: 2 });
@@ -144,7 +142,7 @@ fn an_alert_shows_names_as_the_window_does() {
         arrival(10, "Rowan\u{200b} \u{3164}Pike\u{e0041}\u{e0042}", "Lunch ☕\u{fe0f}\u{fe0f}\u{fe0f} \u{1f469}\u{200d}\u{1f4bb}\u{115f}"),
         arrival(11, "\u{3164}\u{200b}\u{2066}", "\u{2800}\u{feff}"),
     ];
-    let shown = plan_mail(&found, true, false);
+    let shown = plan_mail(&found, true);
     assert_eq!((shown[0].title.as_str(), shown[0].body.as_str()), ("Rowan Pike", "Lunch ☕\u{fe0f} \u{1f469}\u{200d}\u{1f4bb}"));
     assert_eq!((shown[1].title.as_str(), shown[1].body.as_str()), ("New message", "(no subject)"));
     let due = [reminder("\u{202e}Board\u{2069} review\u{200b}", "\u{2800}\u{e0041}")];
@@ -152,7 +150,7 @@ fn an_alert_shows_names_as_the_window_does() {
     assert_eq!(shown[0].title, "Board review");
     assert!(!shown[0].body.contains('·'), "no place: {}", shown[0].body);
     let long = [arrival(12, &"n".repeat(500), &"s".repeat(500))];
-    let shown = plan_mail(&long, true, false);
+    let shown = plan_mail(&long, true);
     assert_eq!(shown[0].title, format!("{}…", "n".repeat(NAME_CHARS - 1)));
     assert_eq!(shown[0].body, format!("{}…", "s".repeat(SUBJECT_CHARS - 1)));
 }
@@ -209,33 +207,37 @@ fn run(app: &mut MailApp, ctx: &egui::Context, focused: bool, account: Id, inbox
 }
 
 #[test]
-fn a_run_that_brings_new_mail_shows_alerts_while_the_window_is_elsewhere() {
+fn a_run_that_brings_new_mail_shows_alerts_even_with_the_window_in_front() {
     let (mut app, recorder, account, inbox) = window();
     let ctx = egui::Context::default();
-    // In front: nothing.
+    // In front: an alert all the same.
     run(&mut app, &ctx, true, account, inbox, &[(2, "Rowan Pike", "Seen in the window")]);
-    assert!(recorder.shown.lock().unwrap().is_empty());
+    let seen = recorder.shown.lock().unwrap().clone();
+    assert_eq!(seen.iter().map(|a| (a.title.as_str(), a.body.as_str())).collect::<Vec<_>>(), [("Rowan Pike", "Seen in the window")]);
     // Elsewhere: an alert each.
     run(&mut app, &ctx, false, account, inbox, &[(3, "Rowan Pike", "Lunch?"), (4, "Noor\u{202e}", "Re: plans\nnext")]);
     let shown = recorder.shown.lock().unwrap().clone();
-    assert_eq!(shown.iter().map(|a| (a.title.as_str(), a.body.as_str())).collect::<Vec<_>>(), [("Rowan Pike", "Lunch?"), ("Noor", "Re: plans next")]);
+    assert_eq!(
+        shown.iter().map(|a| (a.title.as_str(), a.body.as_str())).collect::<Vec<_>>(),
+        [("Rowan Pike", "Seen in the window"), ("Rowan Pike", "Lunch?"), ("Noor", "Re: plans next")]
+    );
     assert!(shown.iter().all(|a| a.kind == AlertKind::Mail));
     // What `ui.alerts` says.
     let said = inspect(&app, &json!({}));
     assert_eq!(said["newMail"], true);
     assert_eq!(said["available"], true);
-    assert_eq!(said["shown"].as_array().unwrap().len(), 2);
+    assert_eq!(said["shown"].as_array().unwrap().len(), 3);
     assert_eq!(said["shown"][0]["title"], "Rowan Pike");
     assert_eq!(said["shown"][0]["opens"], "message");
     assert_eq!(inspect(&app, &json!({"limit": 1}))["shown"].as_array().unwrap().len(), 1);
     // Switched off: nothing more.
     app.execute("ui.desktopAlerts", json!({"newMail": false})).unwrap();
     run(&mut app, &ctx, false, account, inbox, &[(5, "A", "Quiet")]);
-    assert_eq!(recorder.shown.lock().unwrap().len(), 2);
+    assert_eq!(recorder.shown.lock().unwrap().len(), 3);
     // A run with nothing new: nothing.
     app.execute("ui.desktopAlerts", json!({"newMail": true})).unwrap();
     run(&mut app, &ctx, false, account, inbox, &[]);
-    assert_eq!(recorder.shown.lock().unwrap().len(), 2);
+    assert_eq!(recorder.shown.lock().unwrap().len(), 3);
 }
 
 #[test]

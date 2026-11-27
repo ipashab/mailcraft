@@ -1,0 +1,1 @@
+- The desktop alert for new mail comes while the MailCraft window is in front as well, not only once it isn't; up to three at once and then one that counts them, the rest of what counts as new unchanged. A reminder's alert already came either way (R7.1).
